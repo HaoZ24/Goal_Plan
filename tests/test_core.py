@@ -1,0 +1,74 @@
+"""Self-contained checks of the model, a few seconds in total. Run: python -m tests.test_core"""
+import numpy as np
+
+from gpcore import Config, GoalPlanModel, readouts as ro, sim
+from gpcore.world import bench_suite, open_arena, tour_costs
+
+WORLD = open_arena(side=4, K=7, start=0, places=(2, 8), values=(0.6, 0.5))
+
+
+def test_goal_fixed_point():
+    """Without noise, the goal layer stays exactly where it is initialised."""
+    m = GoalPlanModel(WORLD, Config(rec_noise=0.0), batch=1)
+    m.zG = start = m._goal_fixed_point()
+    m._goal_step()
+    assert np.allclose(m.zG, start, atol=1e-9)
+
+
+def test_normalisation():
+    """Rates of a slot, and of the goal layer, sum to at most 1; the null option holds the rest."""
+    out = sim.relax_schedule([WORLD], Config(iters=100))
+    assert (out["rP"].sum(-1) <= 1 + 1e-9).all() and (out["rG"].sum(-1) <= 1 + 1e-9).all()
+
+
+def test_weights():
+    """Illegal moves have slightly negative weights; forward self-support is exactly `fwd_self`."""
+    m = GoalPlanModel(WORLD, Config())
+    illegal = m.Wf[:, :, m.A == 0]
+    assert illegal.min() >= -0.025 and illegal.max() <= -0.015
+    assert (np.diagonal(m.Wf, axis1=-2, axis2=-1) == 0).all()
+    assert (np.diagonal(m.Wb, axis1=-2, axis2=-1) > 0.9).all()
+
+
+def test_goal_state_carries_over():
+    """Changing the goal input does not reset the goal layer: after one iteration it barely moves."""
+    m = GoalPlanModel(WORLD, Config(rec_noise=0.0, iters=50), batch=1)
+    m.relax()
+    before = m.rG
+    m.set_goals(WORLD.without_drive())
+    m.relax(iters=1)
+    assert np.abs(m.rG - before).max() < 0.05
+
+
+def test_plan_and_walk():
+    """The standard model plans a path through both goals of an easy arena, and walks it."""
+    out = sim.execute(WORLD, WORLD.K - 1, batch=4)
+    goals = WORLD.desired_places
+    assert ro.self_avoiding_chain(out["rP"][0], WORLD.adjacency(), WORLD.start, goals).all()
+    assert ro.all_reached(out["locs"], goals).all()
+
+
+def test_readouts():
+    """Hand-made plans with known answers."""
+    A = WORLD.adjacency()
+    rP = np.eye(16)[[[0, 1, 2, 3], [0, 1, 1, 2], [0, 1, 0, 9]]]         # moves on; waits; goes back, then jumps
+    assert ro.dwell(rP).tolist() == [1, 2, 1]
+    assert ro.goal_slot(rP, 2).tolist() == [2, 3, -1]
+    assert np.allclose(ro.path_validity(rP, A), [1, 1, 2 / 3])
+    assert ro.self_avoiding_chain(rP, A, 0, [2]).tolist() == [True, False, False]
+    assert ro.first_visit(np.array([[0, 0], [2, 1]]), 2).tolist() == [1, -1]
+
+
+def test_arenas():
+    """The generators are deterministic, and K leaves room for the shortest tour."""
+    assert tour_costs(WORLD) == {(2, 8): 6, (8, 2): 6}
+    short, long = bench_suite(3), bench_suite(5)
+    assert [w.name for w in short] == [w.name for w in long[:3]]
+    assert all(min(tour_costs(w).values()) < w.K <= 9 for w in long)
+
+
+if __name__ == "__main__":
+    for name, test in list(globals().items()):
+        if name.startswith("test_"):
+            test()
+            print("ok ", name)
