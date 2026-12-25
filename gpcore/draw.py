@@ -6,7 +6,7 @@
 
 The marks nest, so none hides another: a slot dot or the agent fits inside a goal ring, and values are
 written in cell corners, which no path crosses. Sizes follow the cell size of the axes, with a lower limit
-in points; small cells have no room for slot numbers, so only the slot at each goal is written, beside it.
+in points; small cells have no room for slot numbers, so only the slot at each goal is written (#12).
 Orientation is that of the original figures: a place's row runs to the right, its column runs up.
 """
 import matplotlib.patheffects as pe
@@ -104,14 +104,16 @@ def _goal(ax, goal, side, cell, grow, value_max, write_value, busy):
 
 
 def _corner_text(ax, xy, up, text, color, cell, side, busy):
-    """Bold text in the top (up = 1) or bottom (-1) right corner of a cell. In small cells it does not fit and
-    goes into the next column, right or left, whichever has fewer `busy` places (where the path runs)."""
+    """Bold text in the top (up = 1) or bottom (-1) right corner of a cell.
+
+    In small cells it does not fit and goes into the next column, right or left, whichever is inside the maze
+    and has fewer `busy` places (where the path runs)."""
     x, y = xy
     if cell >= 34:
-        at, ha = (x + 0.47, y + 0.38 * up), "right"
+        at, ha = (x + 0.44, y + 0.38 * up), "right"
     else:
         crowd = {s: sum((x + s * d) * side + y + e in busy for d in (1, 2) for e in (0, up)) for s in (1, -1)}
-        s = -1 if crowd[-1] < crowd[1] and x > 1 else 1
+        s = -1 if x == side - 1 or (crowd[-1] < crowd[1] and x > 1) else 1
         at, ha = (x + 0.47 * s, y + 0.41 * up), "left" if s == 1 else "right"
     style = dict(ha=ha, va="center", fontsize=np.clip(0.17 * cell, 6, 9), fontweight="bold")
     halo = [pe.withStroke(linewidth=2, foreground="w")]          # a separate white copy, below all the letters
@@ -174,7 +176,7 @@ def _plan(ax, world, plan, loc, cell, grow):
         if numbered:
             _slot_text(ax, xy, text, cell, "w" if filled else color)
         elif p in [g.place for g in world.goals]:                # the order of the goals stays readable
-            _corner_text(ax, xy, -1, text, color, cell, world.side, at)
+            _corner_text(ax, xy, -1, "#" + text, color, cell, world.side, at)
     return _ranges(at.get(int(loc), [])[1:]), set(at)
 
 
