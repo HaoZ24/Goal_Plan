@@ -2,7 +2,7 @@
 import numpy as np
 
 from gpcore import Config, GoalPlanModel, readouts as ro, sim
-from gpcore.world import bench_suite, open_arena, tour_costs
+from gpcore.world import bench_suite, distances, layout_of, open_arena, scenario, simple_tour, tour_costs
 
 WORLD = open_arena(side=4, K=7, start=0, places=(2, 8), values=(0.6, 0.5))
 
@@ -56,6 +56,10 @@ def test_readouts():
     assert ro.goal_slot(rP, 2).tolist() == [2, 3, -1]
     assert np.allclose(ro.path_validity(rP, A), [1, 1, 2 / 3])
     assert ro.self_avoiding_chain(rP, A, 0, [2]).tolist() == [True, False, False]
+    assert ro.route_planned(rP, A, 0, [2]).tolist() == [True, True, False]
+    assert ro.route_planned(rP, A, 0, [1]).tolist() == [True, True, True]      # the jump comes after the goal
+    shifted = np.eye(16)[[[[0, 1, 2, 3]], [[1, 2, 3, 7]], [[2, 3, 6, 5]]]]     # one trial at three times
+    assert np.allclose(ro.shift_consistency(shifted), 5 / 6)
     assert ro.first_visit(np.array([[0, 0], [2, 1]]), 2).tolist() == [1, -1]
 
 
@@ -65,6 +69,25 @@ def test_arenas():
     short, long = bench_suite(3), bench_suite(5)
     assert [w.name for w in short] == [w.name for w in long[:3]]
     assert all(min(tour_costs(w).values()) < w.K <= 9 for w in long)
+
+
+def test_scenarios():
+    """Every arena has the requested layout, route length and K, and all its goals can be reached."""
+    for factors in (dict(), dict(side=10, tour=(10, 13)), dict(loopiness="rooms", n_goals=3), dict(slack=-2),
+                    dict(layout="line"), dict(layout="cluster"), dict(layout="backtrack", tour=(7, 9))):
+        for seed in range(3):
+            w, (low, high) = scenario(seed, **factors), factors.get("tour", (3, 20))
+            layout, slack, steps = factors.get("layout", "fork"), factors.get("slack", 2), simple_tour(w)
+            assert (distances(w.adjacency(), w.start)[w.desired_places] >= 2).all()
+            assert layout_of(w) == ("line" if layout == "line" else "fork")
+            assert low <= w.K - 1 - slack <= high
+            assert steps == (-1 if layout == "backtrack" or slack < 0 else w.K - 1 - slack)
+
+
+def test_stop_when_done():
+    """The walk is the same with and without the early stop, up to the stop."""
+    full, short = [sim.execute(WORLD, 8, batch=2, stop_when_done=stop)["locs"] for stop in (False, True)]
+    assert len(short) < len(full) and (full[:len(short)] == short).all()
 
 
 if __name__ == "__main__":

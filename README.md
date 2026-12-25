@@ -51,6 +51,20 @@ python -m experiments.exp2_value_order 40   # does value decide the order of goa
 python -m experiments.exp3_feedback 40      # what does plan -> goal feedback add?
 ```
 
+Experiments 4 to 6 ask whether those answers depend on the environment. `scenarios.py` samples mazes with a
+controlled size, openness, route length, number and layout of goals, and number of spare slots; every goal can
+be reached and, unless a cell says otherwise, goals lie on a fork. One parameter set is used throughout.
+
+```
+python -m experiments.scenarios                 # the 21 cells, and how many draws the filters rejected
+python -m experiments.exp4_scenarios 40         # plan and walk in every cell, with ablations (about 1 hour)
+python -m experiments.exp5_value_scenarios 40   # value against geometry, with enough and with too few slots
+python -m experiments.exp6_feedback_scenarios 60   # does feedback keep the goals, or only the plan?
+python -m experiments.figures                   # figures from the saved rows (needs matplotlib)
+```
+
+A sweep that is interrupted resumes from `results/<name>.jsonl`; delete that file after changing the model.
+
 ## Tests
 
 ```
