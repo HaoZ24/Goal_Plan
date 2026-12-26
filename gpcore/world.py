@@ -237,7 +237,7 @@ def rooms_and_corridors(side, rng, open_share=0.45, room=5, loops=0.7):
         h, w = rng.integers(max(2, (room + 1) // 2), room + 1, size=2)
         row, col = rng.integers(side - h + 1), rng.integers(side - w + 1)
         block = region[row:row + h, col:col + w]
-        if len(np.unique(block)) == block.size:         # only places that are still regions of their own
+        if (np.bincount(region.ravel(), minlength=N)[block] == 1).all():       # only places not in a room yet
             block[:] = block[0, 0]
     region = region.ravel()
     step = np.array([[neighbour(i, a, side) for a in range(4)] for i in range(N)])
