@@ -1,8 +1,9 @@
 """Self-contained checks of the model, a few seconds in total. Run: python -m tests.test_core"""
 import numpy as np
 
-from gpcore import Config, GoalPlanModel, readouts as ro, sim
-from gpcore.world import bench_suite, distances, layout_of, open_arena, scenario, simple_tour, tour_costs
+from gpcore import dataset, Config, GoalPlanModel, readouts as ro, sim
+from gpcore.world import (Goal, World, all_distances, bench_suite, distances, layout_of, open_arena,
+                          rooms_and_corridors, route_geometry, scenario, simple_tour, tour_costs)
 
 WORLD = open_arena(side=4, K=7, start=0, places=(2, 8), values=(0.6, 0.5))
 
@@ -82,6 +83,45 @@ def test_scenarios():
             assert layout_of(w) == ("line" if layout == "line" else "fork")
             assert low <= w.K - 1 - slack <= high
             assert steps == (-1 if layout == "backtrack" or slack < 0 else w.K - 1 - slack)
+
+
+def test_rooms_and_corridors():
+    """Every place can be reached; no rooms and no loops give a spanning tree; rooms leave more passages open."""
+    passages = []
+    for share, loops in ((0.0, 0.0), (0.0, 0.7), (0.5, 0.7)):
+        w = World("w", 10, 5, 0, [], rooms_and_corridors(10, np.random.default_rng(0), share, 4, loops))
+        assert (all_distances(w.adjacency()) >= 0).all()
+        passages.append((w.adjacency().sum() - w.N) / 2)
+    assert passages[0] == 99 and passages[0] < passages[1] < passages[2]
+    w = scenario(0, side=10, tour=(10, 13), detour=(1.4, 9), rooms=dict(open_share=0.4, room=4), placements=50)
+    assert route_geometry(w)["detour"] >= 1.4
+
+
+def test_route_geometry():
+    """Known answers: an open field, where the 2 x 2 legs are free, and a winding corridor."""
+    w = open_arena(side=4, K=9, start=0, places=(5, 15), values=(1, 1))             # two diagonal legs, 1 + 2 cells
+    assert route_geometry(w) == dict(detour=1.0, turns=2, options=np.log2(2 * 6), forced=0.0)
+    corridor = np.ones((9, 4))
+    for i, j in zip((0, 1, 2, 5, 4, 3, 6, 7), (1, 2, 5, 4, 3, 6, 7, 8)):            # an S through a 3x3 grid
+        a = {3: 0, -3: 1, 1: 2, -1: 3}[j - i]
+        corridor[i, a] = corridor[j, a ^ 1] = 0
+    w = World("s", 3, 9, 0, [Goal(8)], corridor)
+    assert route_geometry(w) == dict(detour=2.0, turns=4, options=0.0, forced=1.0)
+
+
+def test_dataset():
+    """The files hold 200 different mazes per size that pass the filters, and the code still produces them."""
+    for side in dataset.SIDES:
+        rows, worlds = dataset.load(side, as_rows=True), dataset.load(side)
+        assert len(rows) == 200 and len({dataset.shape(w) for w in worlds}) == 200
+        for row, w in zip(rows, worlds):
+            assert layout_of(w) == "fork" and row["band"][0] <= row["route"] <= row["band"][1]
+            assert w.K == row["route"] + 3 and (all_distances(w.adjacency()) >= 0).all()
+        for i in (0, 100):                                      # the first maze of each route length band
+            geometry = {k: round(float(v), 3) for k, v in route_geometry(worlds[i]).items()}
+            assert geometry["detour"] >= 1.4 and geometry.items() <= rows[i].items()
+            assert simple_tour(worlds[i]) == rows[i]["route"]
+            assert dict(dataset.make(side, tuple(rows[i]["band"]), rows[i]["seed"]), id=rows[i]["id"]) == rows[i]
 
 
 def test_stop_when_done():

@@ -10,6 +10,7 @@ gpcore/model.py      the model; every model change is made in this one file
 gpcore/world.py      grid arenas, goals, distances, random arena generators
 gpcore/sim.py        drivers: a sequence of goal inputs, or a walk with real actions
 gpcore/readouts.py   analysis of plan states and walks
+gpcore/dataset.py    the fixed maze dataset in data/: loading and generation
 gpcore/draw.py       maze figures: agent, goals with values, plan across slots, walk (needs matplotlib)
 experiments/         one script per question; common.py has the parallel map and the averaging
 tests/               test_core.py and test_draw.py (self-contained), compare_original.py (needs the original torch code)
@@ -39,6 +40,22 @@ fig, ax = plt.subplots(figsize=(3, 3))
 draw_world(ax, world, plan=out["rP"][0][0])                     # rates (K, N) of trial 0, or a list of places
 fig.savefig("plan.png", dpi=300)
 ```
+
+## Mazes
+
+`data/` holds a fixed set of 200 mazes for each size, 7x7, 10x10, 13x13 and 16x16, one maze per line. Use it for
+new experiments, so that results are comparable.
+
+```python
+from gpcore.dataset import load
+worlds = load(10)                                               # 200 worlds with start, goals and K
+rows = load(10, as_rows=True)                                   # the same with generator settings and geometry
+```
+
+Every maze has open rooms joined by corridors one place wide, two goals on a fork, and walls that lengthen the
+tour by at least 40%. Every size has the same mix of route lengths. `python -m gpcore.dataset` rebuilds the files
+exactly; the generator is `rooms_and_corridors` in `gpcore/world.py`, the filters and fields are explained in
+`gpcore/dataset.py`.
 
 ## Experiments
 
