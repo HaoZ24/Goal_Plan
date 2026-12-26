@@ -10,6 +10,7 @@ gpcore/model.py      the model; every model change is made in this one file
 gpcore/world.py      grid arenas, goals, distances, random arena generators
 gpcore/sim.py        drivers: a sequence of goal inputs, or a walk with real actions
 gpcore/readouts.py   analysis of plan states and walks
+gpcore/dataset.py    the fixed maze dataset in data/: loading and generation
 gpcore/draw.py       maze figures: agent, goals with values, plan across slots, walk (needs matplotlib)
 experiments/         one script per question; common.py has the parallel map and the averaging
 tests/               test_core.py and test_draw.py (self-contained), compare_original.py (needs the original torch code)
@@ -40,6 +41,22 @@ draw_world(ax, world, plan=out["rP"][0][0])                     # rates (K, N) o
 fig.savefig("plan.png", dpi=300)
 ```
 
+## Mazes
+
+`data/` holds a fixed set of 200 mazes for each size, 7x7, 10x10, 13x13 and 16x16, one maze per line. Use it for
+new experiments, so that results are comparable.
+
+```python
+from gpcore.dataset import load
+worlds = load(10)                                               # 200 worlds with start, goals and K
+rows = load(10, as_rows=True)                                   # the same with generator settings and geometry
+```
+
+Every maze has open rooms joined by corridors one place wide, two goals on a fork, and walls that lengthen the
+tour by at least 40%. Every size has the same mix of route lengths. `python -m gpcore.dataset` rebuilds the files
+exactly; the generator is `rooms_and_corridors` in `gpcore/world.py`, the filters and fields are explained in
+`gpcore/dataset.py`.
+
 ## Experiments
 
 Run from the repository root (Python 3.10+). The argument is the number of random arenas; with 40, each
@@ -50,6 +67,30 @@ python -m experiments.exp1_belt 40          # does the plan survive the agent's 
 python -m experiments.exp2_value_order 40   # does value decide the order of goals, or which is kept?
 python -m experiments.exp3_feedback 40      # what does plan -> goal feedback add?
 ```
+
+Experiments 4 to 9 ask whether those answers depend on the environment. `scenarios.py` samples mazes with a
+controlled size, openness, route length, number and layout of goals, and number of spare slots; every goal can
+be reached and, unless a cell says otherwise, goals lie on a fork. One parameter set is used throughout.
+
+```
+python -m experiments.scenarios                 # the 21 cells, and how many draws the filters rejected
+python -m experiments.exp4_scenarios 40         # plan and walk in every cell, with ablations (about 1 hour)
+python -m experiments.exp5_value_scenarios 40   # value against geometry, with enough and with too few slots
+python -m experiments.exp6_feedback_scenarios 60   # does feedback keep the goals, or only the plan?
+python -m experiments.exp7_winding 40           # when space dictates the route: rooms joined by corridors
+python -m experiments.exp8_dataset              # plan and walk on the whole dataset, by maze size
+python -m experiments.exp5_value_scenarios 30 winding      # 5 and 6 take "winding" to run on the dataset
+python -m experiments.exp9_message_floor        # does size break a plan, or a constant in the weights? (1 hour)
+python -m experiments.figures                   # figures from the saved rows (needs matplotlib)
+```
+
+Experiment 9 found that the standard model fails in mazes of 10x10 and larger mainly because every slot-to-slot
+weight is lowered by about 0.02 (`adj_noise` and a constant, both inherited from the original attractor). A message
+from less than 2% of a slot's activity is then lost, and at the start each of N places holds only 1/N. With
+`Config(adj_noise=0.0)`, which lowers the weights by 0.005, maze size hardly matters and route length does.
+The default is unchanged.
+
+A sweep that is interrupted resumes from `results/<name>.jsonl`; delete that file after changing the model.
 
 ## Tests
 

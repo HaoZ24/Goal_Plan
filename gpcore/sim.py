@@ -5,6 +5,7 @@ Both return a dict with rP (T, B, K, N) and rG (T, B, N), the state at the end o
 import numpy as np
 
 from .model import GoalPlanModel
+from .readouts import all_reached
 
 
 def relax_schedule(worlds, cfg=None, batch=16, seed=0):
@@ -22,10 +23,11 @@ def relax_schedule(worlds, cfg=None, batch=16, seed=0):
     return dict(rP=np.array(rP), rG=np.array(rG))
 
 
-def execute(world, n_steps, cfg=None, batch=16, seed=0, actions=None):
+def execute(world, n_steps, cfg=None, batch=16, seed=0, actions=None, stop_when_done=False):
     """Relax, then `n_steps` times: take a real step and relax again, with a constant goal input.
 
     `actions` gives the place to go to at each step; by default the agent follows its own plan.
+    `stop_when_done` ends the walk (fewer than n_steps) once every trial has visited all desired goals.
     Also returns locs (n_steps + 1, B), the place at each relaxation."""
     m = GoalPlanModel(world, cfg, batch, seed)
     rP, rG, locs = [], [], []
@@ -36,4 +38,6 @@ def execute(world, n_steps, cfg=None, batch=16, seed=0, actions=None):
         rP.append(m.r)
         rG.append(m.rG)
         locs.append(m.loc)
+        if stop_when_done and all_reached(np.array(locs), world.desired_places).all():
+            break
     return dict(rP=np.array(rP), rG=np.array(rG), locs=np.array(locs))

@@ -1,8 +1,9 @@
 """Self-contained checks of the model, a few seconds in total. Run: python -m tests.test_core"""
 import numpy as np
 
-from gpcore import Config, GoalPlanModel, readouts as ro, sim
-from gpcore.world import bench_suite, open_arena, tour_costs
+from gpcore import dataset, Config, GoalPlanModel, readouts as ro, sim
+from gpcore.world import (Goal, World, all_distances, bench_suite, distances, layout_of, open_arena,
+                          rooms_and_corridors, route_geometry, scenario, simple_tour, tour_costs)
 
 WORLD = open_arena(side=4, K=7, start=0, places=(2, 8), values=(0.6, 0.5))
 
@@ -56,6 +57,10 @@ def test_readouts():
     assert ro.goal_slot(rP, 2).tolist() == [2, 3, -1]
     assert np.allclose(ro.path_validity(rP, A), [1, 1, 2 / 3])
     assert ro.self_avoiding_chain(rP, A, 0, [2]).tolist() == [True, False, False]
+    assert ro.route_planned(rP, A, 0, [2]).tolist() == [True, True, False]
+    assert ro.route_planned(rP, A, 0, [1]).tolist() == [True, True, True]      # the jump comes after the goal
+    shifted = np.eye(16)[[[[0, 1, 2, 3]], [[1, 2, 3, 7]], [[2, 3, 6, 5]]]]     # one trial at three times
+    assert np.allclose(ro.shift_consistency(shifted), 5 / 6)
     assert ro.first_visit(np.array([[0, 0], [2, 1]]), 2).tolist() == [1, -1]
 
 
@@ -65,6 +70,68 @@ def test_arenas():
     short, long = bench_suite(3), bench_suite(5)
     assert [w.name for w in short] == [w.name for w in long[:3]]
     assert all(min(tour_costs(w).values()) < w.K <= 9 for w in long)
+
+
+def test_scenarios():
+    """Every arena has the requested layout, route length and K, and all its goals can be reached."""
+    for factors in (dict(), dict(side=10, tour=(10, 13)), dict(loopiness="rooms", n_goals=3), dict(slack=-2),
+                    dict(layout="line"), dict(layout="cluster"), dict(layout="backtrack", tour=(7, 9))):
+        for seed in range(3):
+            w, (low, high) = scenario(seed, **factors), factors.get("tour", (3, 20))
+            layout, slack, steps = factors.get("layout", "fork"), factors.get("slack", 2), simple_tour(w)
+            assert (distances(w.adjacency(), w.start)[w.desired_places] >= 2).all()
+            assert layout_of(w) == ("line" if layout == "line" else "fork")
+            assert low <= w.K - 1 - slack <= high
+            assert steps == (-1 if layout == "backtrack" or slack < 0 else w.K - 1 - slack)
+
+
+def test_rooms_and_corridors():
+    """Every place can be reached; no rooms and no loops give a spanning tree; rooms leave more passages open."""
+    passages = []
+    for share, loops in ((0.0, 0.0), (0.0, 0.7), (0.5, 0.7)):
+        w = World("w", 10, 5, 0, [], rooms_and_corridors(10, np.random.default_rng(0), share, 4, loops))
+        assert (all_distances(w.adjacency()) >= 0).all()
+        passages.append((w.adjacency().sum() - w.N) / 2)
+    assert passages[0] == 99 and passages[0] < passages[1] < passages[2]
+    for seed in range(200):                                     # crowded: many rooms compete for little space
+        w = World("w", 7, 5, 0, [], rooms_and_corridors(7, np.random.default_rng(seed), 0.6, 3, 0.7))
+        assert (all_distances(w.adjacency()) >= 0).all()
+    w = scenario(0, side=10, tour=(10, 13), detour=(1.4, 9), rooms=dict(open_share=0.4, room=4), placements=50)
+    assert route_geometry(w)["detour"] >= 1.4
+
+
+def test_route_geometry():
+    """Known answers: an open field, where the 2 x 2 legs are free, and a winding corridor."""
+    w = open_arena(side=4, K=9, start=0, places=(5, 15), values=(1, 1))             # two diagonal legs, 1 + 2 cells
+    assert route_geometry(w) == dict(detour=1.0, turns=2, options=np.log2(2 * 6), forced=0.0)
+    corridor = np.ones((9, 4))
+    for i, j in zip((0, 1, 2, 5, 4, 3, 6, 7), (1, 2, 5, 4, 3, 6, 7, 8)):            # an S through a 3x3 grid
+        a = {3: 0, -3: 1, 1: 2, -1: 3}[j - i]
+        corridor[i, a] = corridor[j, a ^ 1] = 0
+    w = World("s", 3, 9, 0, [Goal(8)], corridor)
+    assert route_geometry(w) == dict(detour=2.0, turns=4, options=0.0, forced=1.0)
+
+
+def test_dataset():
+    """The files hold 200 different mazes per size that pass the filters, and the code still produces them."""
+    for side in dataset.SIDES:
+        rows, worlds = dataset.load(side, as_rows=True), dataset.load(side)
+        assert len(rows) == 200 and len({dataset.shape(w) for w in worlds}) == 200
+        for row, w in zip(rows, worlds):
+            d = distances(w.adjacency(), w.start)
+            D = {p: distances(w.adjacency(), p) for p in w.desired_places} | {w.start: d}
+            assert (d >= 0).all() and layout_of(w, D) == "fork"
+            assert w.K == row["route"] + 3 and row["band"][0] <= row["route"] <= row["band"][1]
+        for i in (0, 100):                                      # the first maze of each route length band
+            assert simple_tour(worlds[i]) == rows[i]["route"] and rows[i]["detour"] >= 1.4
+            if side <= 10:                                      # larger ones take long to generate
+                assert dict(dataset.make(side, tuple(rows[i]["band"]), rows[i]["seed"]), id=rows[i]["id"]) == rows[i]
+
+
+def test_stop_when_done():
+    """The walk is the same with and without the early stop, up to the stop."""
+    full, short = [sim.execute(WORLD, 8, batch=2, stop_when_done=stop)["locs"] for stop in (False, True)]
+    assert len(short) < len(full) and (full[:len(short)] == short).all()
 
 
 if __name__ == "__main__":
