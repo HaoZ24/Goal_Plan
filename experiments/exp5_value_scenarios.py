@@ -5,16 +5,18 @@ swapped, so that a preference for a place cancels.
 long:  K leaves room for both goals. Which goal comes first, the higher value or the shorter tour?
 short: K leaves room for either goal but not for both, on purpose. Which one does the plan take,
        the higher value or the nearer one?
-Run: python -m experiments.exp5_value_scenarios [n_arenas]     (n with equal tour costs and n with unequal)
+Run: python -m experiments.exp5_value_scenarios [n_arenas] [winding] [low_floor]     (n with equal tour costs and n with unequal)
 """
 from .common import n_arenas, ratio, run_jobs
 from dataclasses import replace
+import sys
 
 import numpy as np
 
-from gpcore import Config, readouts as ro, sim
+from gpcore import readouts as ro, sim
 from gpcore.world import distances, order_asymmetry
 
+from .exp4_scenarios import LOW_FLOOR, config_of
 from .scenarios import population
 
 GAPS = (0.1, 0.2, 0.4)                                       # higher minus lower value; 0.1 = 1 nat of drive
@@ -26,11 +28,11 @@ def shorten(world):
     return replace(world, K=int(far) + 1, name=world.name + "_short")
 
 
-def job(world, gap, walk):
+def job(world, gap, walk, condition="B15"):
     """One arena with values 0.6 +- gap / 2 for goals A and B (gap < 0: B is higher), two noise trials."""
     w = world.with_values(0.6 + gap / 2, 0.6 - gap / 2)
     goals, d = w.desired_places, distances(w.adjacency(), w.start)
-    out = sim.execute(w, 2 * w.K if walk else 0, Config(), batch=2, stop_when_done=True)
+    out = sim.execute(w, 2 * w.K if walk else 0, config_of(condition), batch=2, stop_when_done=True)
     slot = np.array([ro.goal_slot(out["rP"][0], g) for g in goals])            # (2, B), -1 = not planned
     step = np.array([ro.first_visit(out["locs"], g) for g in goals])           # (2, B), -1 = not reached
     return dict(arena=world.name, gap=gap, walk=walk, K=w.K, side=w.side,
@@ -53,10 +55,13 @@ def table(title, groups, columns):
 
 if __name__ == "__main__":
     n = n_arenas()
-    worlds = population(n, equal_cost=True) + population(n, equal_cost=False)
+    winding = "winding" in sys.argv                          # arenas in which walls dictate the route
+    worlds = population(n, True, winding) + population(n, False, winding)
     jobs = [(w, s * g, True) for g in GAPS for w in worlds for s in (1, -1)]
     jobs += [(shorten(w), s * g, False) for g in GAPS for w in worlds for s in (1, -1)]
-    rows = run_jobs(job, jobs, "exp5_value_scenarios")
+    low = "low_floor" in sys.argv                            # weights lowered less, see exp4_scenarios.config_of
+    rows = run_jobs(job, [(*j, "B15" + LOW_FLOOR) for j in jobs] if low else jobs,
+                    "exp5_value_" + ("winding" if winding else "scenarios") + "_low_floor" * low)
 
     both, one, a_wins = [lambda r, key, i=i: outcome(r, key)[i] for i in range(3)]
     everything = lambda r: np.ones(2, bool)

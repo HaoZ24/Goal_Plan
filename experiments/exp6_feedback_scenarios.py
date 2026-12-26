@@ -3,9 +3,11 @@
 Experiment 3 on mixed two-goal forks (`scenarios.population`), without the walk. The goal layer starts
 uniform, relaxes with the drive on, then with the drive off. If it remembers goals, a goal place stays more
 active than another place that the plan visits equally often; if it copies the plan, they are equal.
-Run: python -m experiments.exp6_feedback_scenarios [n_arenas]
+Run: python -m experiments.exp6_feedback_scenarios [n_arenas] [winding] [low_floor]
 """
 from .common import mean_sem, n_arenas, run_jobs
+import sys
+
 import numpy as np
 
 from gpcore import Config, readouts as ro, sim
@@ -17,9 +19,9 @@ READOUTS = ("planned_on", "planned_off", "kept", "share_on", "share_off", "path_
             "goal_visits", "path_visits")
 
 
-def job(world, feedback, wPG):
+def job(world, feedback, wPG, adj_noise=Config.adj_noise):
     """One arena, one feedback setting, two noise trials; on / off = end of the phase with / without drive."""
-    cfg = Config(plan_feedback=feedback, certainty_baseline=wPG, goal_init="dynamic")
+    cfg = Config(plan_feedback=feedback, certainty_baseline=wPG, goal_init="dynamic", adj_noise=adj_noise)
     goals, A = world.desired_places, world.adjacency()
     out = sim.relax_schedule([world, world.without_drive()], cfg, batch=2)     # the state carries over
     (on, off), rG = out["rP"], out["rG"]
@@ -47,8 +49,11 @@ def job(world, feedback, wPG):
 
 if __name__ == "__main__":
     n = n_arenas()
-    worlds = population(n // 2, equal_cost=True) + population(n - n // 2, equal_cost=False)
-    rows = run_jobs(job, [(w, *c) for c in CONDITIONS for w in worlds], "exp6_feedback_scenarios")
+    winding = "winding" in sys.argv                          # arenas in which walls dictate the route
+    worlds = population(n // 2, True, winding) + population(n - n // 2, False, winding)
+    low = "low_floor" in sys.argv                            # weights lowered less, see exp4_scenarios.config_of
+    rows = run_jobs(job, [(w, *c) + (0.0,) * low for c in CONDITIONS for w in worlds],
+                    "exp6_feedback_" + ("winding" if winding else "scenarios") + "_low_floor" * low)
     print(f"{n} arenas: mean+-sem over arenas\n{'feedback':8s}{'wPG':>6s}" + "".join(f"{k:>16s}" for k in READOUTS))
     for form, wPG in CONDITIONS:
         group = [r for r in rows if (r["feedback"], r["wPG"]) == (form, wPG)]

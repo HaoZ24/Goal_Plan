@@ -25,6 +25,18 @@ CONDITIONS = {
 }
 
 
+LOW_FLOOR = ", low floor"                                    # suffix of a condition, see `config_of`
+
+
+def config_of(condition):
+    """The parameters of a condition. With the suffix LOW_FLOOR the weights are lowered by 0.005, not 0.02.
+
+    A lowered weight w - f makes a message log(sum_j A r - f sum_j r) vanish below f times the activity of the
+    slot: f is a floor. It acts as a fixed inhibition, so it weighs more in a maze with more places."""
+    name = condition.removesuffix(LOW_FLOOR)
+    return CONDITIONS[name] if name == condition else CONDITIONS[name].with_(adj_noise=0.0)
+
+
 def random_walks(world, n_steps, n=400, seed=0):
     """Fraction of random walks that visit all goals; a walk only turns back in a dead end."""
     rng, A = np.random.default_rng(seed), world.adjacency()
@@ -44,7 +56,7 @@ def job(cell, seed, condition):
     """One arena, one condition, two noise trials: the first plan, the walk, and the arena's geometry."""
     w = arena(cell, seed)
     A, goals, n_steps = w.adjacency(), w.desired_places, 2 * w.K
-    out = sim.execute(w, n_steps, CONDITIONS[condition], batch=2, seed=seed, stop_when_done=True)
+    out = sim.execute(w, n_steps, config_of(condition), batch=2, seed=seed, stop_when_done=True)
     plan, locs = out["rP"][0], out["locs"]
     first = np.array([ro.first_visit(locs, g) for g in goals])                 # (goals, B), -1 = never
     costs = tour_costs(w)
@@ -58,7 +70,7 @@ def job(cell, seed, condition):
                 reached=ro.all_reached(locs, goals), fraction=(first >= 0).mean(0),
                 steps=first.max(0), order=np.argsort(first, axis=0).T, costs=list(costs.values()),
                 orders=[[goals.index(p) for p in o] for o in costs],
-                shift=ro.shift_consistency(out["rP"]), chance=random_walks(w, n_steps) if condition == "B15" else None,
+                shift=ro.shift_consistency(out["rP"]), chance=random_walks(w, n_steps) if condition.startswith("B15") else None,
                 plan=ro.path(plan), walk=locs.T)
 
 
