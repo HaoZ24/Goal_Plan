@@ -2,7 +2,7 @@
 
 They are lowered so that a slot cannot pass activity to a place that is not next to it. Experiment 9 showed that
 the fixed amount of 0.02 also stops legal messages in large mazes. Compared here, on the two-goal task of the
-dataset: 0.02, 0.005, c / N, and nothing at all.
+dataset: 0.02, 0.005, c / N, and nothing at all. As a result, 0.25 / N is the default of the model.
 Run: python -m experiments.exp10_inhibition     (after experiments 8 and 9; about half an hour)
 """
 from .common import mean_sem, run_jobs

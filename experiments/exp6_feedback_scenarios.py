@@ -21,7 +21,8 @@ READOUTS = ("planned_on", "planned_off", "kept", "share_on", "share_off", "path_
 
 def job(world, feedback, wPG, adj_noise=Config.adj_noise):
     """One arena, one feedback setting, two noise trials; on / off = end of the phase with / without drive."""
-    cfg = Config(plan_feedback=feedback, certainty_baseline=wPG, goal_init="dynamic", adj_noise=adj_noise)
+    cfg = Config(plan_feedback=feedback, certainty_baseline=wPG, goal_init="dynamic",
+                 inhibition=None, adj_noise=adj_noise)              # as in experiment 4
     goals, A = world.desired_places, world.adjacency()
     out = sim.relax_schedule([world, world.without_drive()], cfg, batch=2)     # the state carries over
     (on, off), rG = out["rP"], out["rG"]

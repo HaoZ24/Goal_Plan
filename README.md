@@ -88,12 +88,11 @@ python -m experiments.exp11_subsets             # scattered rewards, too few slo
 python -m experiments.figures                   # figures from the saved rows (needs matplotlib)
 ```
 
-Experiment 9 found that the standard model fails in mazes of 10x10 and larger mainly because every slot-to-slot
-weight is lowered by about 0.02 (`adj_noise` and a constant, both inherited from the original attractor). A message
-from less than 2% of a slot's activity is then lost, and at the start each of N places holds only 1/N. With
-`Config(adj_noise=0.0)`, which lowers the weights by 0.005, maze size hardly matters and route length does.
-Experiment 10 compares this with `Config(inhibition=0.25)`, which lowers them by 0.25 / N and works at least as well.
-The default is unchanged.
+Every slot-to-slot weight is lowered a little. In the original attractor the amount is about 0.02 for any maze, and
+experiment 9 found that this alone breaks plans in mazes of 10x10 and larger: a message from less than 2% of a slot's
+activity is lost, and at the start each of N places holds only 1/N. Since experiment 10 the default is
+`Config(inhibition=0.25)`, i.e. 0.25 / N. `inhibition=None` gives the original amount; the presets `elife` and `sep15`
+and experiments 4 to 9 keep it, so that their results can be reproduced.
 
 A sweep that is interrupted resumes from `results/<name>.jsonl`; delete that file after changing the model.
 

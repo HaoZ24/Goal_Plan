@@ -35,8 +35,8 @@ class Config:
     tau: float = 50.0                   # integration time constant, in iterations
     iters: int = 1200                   # iterations per relaxation
     rec_noise: float = 0.1              # s.d. of the noise added to every input
-    adj_noise: float = 0.01             # width of the uniform noise on the slot-to-slot weights
-    inhibition: Optional[float] = None  # c: lower all weights by about c / N; None = by about 0.02, for any N
+    adj_noise: float = 0.01             # width of the noise on the slot-to-slot weights; read only if inhibition is None
+    inhibition: Optional[float] = 0.25  # c: lower all weights by about c / N; None = by about 0.02, as originally
     shift_time: float = 2.0             # the shift input lasts shift_time * tau iterations after a move
     beta: float = 9.0                   # inverse temperature of the location clamp (and reward input)
     null_plan: Optional[float] = -2.0   # logit of the "no place" option of a slot; None = no such option
@@ -72,9 +72,9 @@ PRESETS = {
     "Ep5": Config(attention_form="Ep", attention_beta=5.0),        # share also weighted by the goal rate
     "A": Config(attention_form="A", attention_beta=1.0),           # plain share, no sharpening
     "P5": Config(attention_form="P", attention_beta=5.0),          # power-law share
-    "sep15": Config(attention_form="A", attention_beta=1.0, drive_gain=5.0, fwd_self=None,
+    "sep15": Config(attention_form="A", attention_beta=1.0, drive_gain=5.0, fwd_self=None, inhibition=None,
                     plan_feedback="linear", goal_init="dynamic"),  # plain share with live feedback
-    "elife": Config(goal_layer=False, null_plan=None, fwd_self=None, iters=400),  # reference attractor
+    "elife": Config(goal_layer=False, null_plan=None, fwd_self=None, inhibition=None, iters=400),  # reference attractor
 }
 
 

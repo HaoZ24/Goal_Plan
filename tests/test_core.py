@@ -24,14 +24,14 @@ def test_normalisation():
 
 def test_weights():
     """Illegal moves have slightly negative weights; forward self-support is exactly `fwd_self`."""
-    m = GoalPlanModel(WORLD, Config())
+    m = GoalPlanModel(WORLD, Config(inhibition=None))                         # the original amount
     illegal = m.Wf[:, :, m.A == 0]
     assert illegal.min() >= -0.025 and illegal.max() <= -0.015
     assert (np.diagonal(m.Wf, axis1=-2, axis2=-1) == 0).all()
     assert (np.diagonal(m.Wb, axis1=-2, axis2=-1) > 0.9).all()
-    m = GoalPlanModel(WORLD, Config(inhibition=0.4))                          # lowered by 0.4 / 16 +- a quarter of it
+    m = GoalPlanModel(WORLD, Config())                                        # lowered by 0.25 / 16 +- a quarter of it
     illegal = m.Wf[:, :, m.A == 0]
-    assert illegal.min() >= -0.03125 and illegal.max() <= -0.01875
+    assert illegal.min() >= -0.01954 and illegal.max() <= -0.01171
 
 
 def test_goal_state_carries_over():

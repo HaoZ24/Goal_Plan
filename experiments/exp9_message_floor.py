@@ -1,6 +1,6 @@
 """Experiment 9: is it maze size and constraint that break a plan, or a constant in the weights?
 
-All slot-to-slot weights are lowered by about 0.02 (model.py, `adj_noise` plus 0.005), so a message to a place
+In the original model all slot-to-slot weights are lowered by about 0.02 (`Config(inhibition=None)`), so a message to a place
 is lost when the activity next to it is below 2% of the slot. At the start a slot is uniform and a place gets
 (open sides) / N: below 2% in most places of a 13x13 maze, and first in corridors.
 parts: which part of the weight noise matters, first plans only.   floor: experiments 4, 7 and 8 at a low floor.

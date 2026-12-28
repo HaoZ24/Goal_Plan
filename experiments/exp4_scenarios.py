@@ -23,6 +23,9 @@ CONDITIONS = {
     "weak": PRESETS["B15"].with_(drive_gain=5.0),            # half the goal drive
     "short shift": PRESETS["B15"].with_(shift_time=1.0),     # half the shift input after a move
 }
+# Experiments 4 to 9 were run when the weights were lowered by 0.02 in every maze. Keep that, so that they can be
+# reproduced; the present default is the condition "B15" + BY_SIZE + "0.25".
+CONDITIONS = {name: cfg.with_(inhibition=None) for name, cfg in CONDITIONS.items()}
 
 
 LOW_FLOOR, BY_SIZE = ", low floor", ", c / N, c = "          # suffixes of a condition, see `config_of`

@@ -13,12 +13,12 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
 
-from gpcore import Config, readouts as ro, sim
+from gpcore import readouts as ro, sim
 from gpcore.dataset import BANDS
 from gpcore.draw import draw_world, legend_handles
 from gpcore.world import all_distances, route_geometry, tour_costs
 
-from .exp4_scenarios import LOW_FLOOR
+from .exp4_scenarios import CONDITIONS, LOW_FLOOR
 from .exp5_value_scenarios import GAPS, outcome
 from .exp8_dataset import SIDES as MAZE_SIDES
 from .exp11_subsets import RULES, SHARES, SIDES as MAIN_SIDES, judge, world
@@ -118,7 +118,7 @@ def belt(cells, path, seed=0):
     fig.subplots_adjust(left=0.03, right=0.99, top=1 - 0.35 / height, bottom=0.45 / height, wspace=0.06, hspace=0.12)
     for line, cell in zip(axes, cells):
         w = arena(cell, seed)
-        out = sim.execute(w, 10, Config(), batch=2, seed=seed)                 # the noise of experiment 4
+        out = sim.execute(w, 10, CONDITIONS["B15"], batch=2, seed=seed)       # the noise of experiment 4
         for ax, t in zip(line, range(0, 11, 2)):
             draw_world(ax, w, plan=out["rP"][t, 0], walk=out["locs"][:t + 1, 0])
             missing = [g for g in w.desired_places if g not in out["locs"][:t + 1, 0]]
