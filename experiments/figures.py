@@ -1,4 +1,4 @@
-"""Figures of experiments 4 to 11, from the saved rows (needs matplotlib; run the experiments first).
+"""Figures of experiments 4 to 12, from the saved rows (needs matplotlib; run the experiments first).
 
 Example arenas are never picked by hand: always the first ones of a cell, whatever happened in them.
 Run: python -m experiments.figures [output folder]
@@ -22,6 +22,7 @@ from .exp4_scenarios import CONDITIONS, LOW_FLOOR
 from .exp5_value_scenarios import GAPS, outcome
 from .exp8_dataset import SIDES as MAZE_SIDES
 from .exp11_subsets import RULES, SHARES, SIDES as MAIN_SIDES, judge, world
+from .exp12_breaks import held_out
 from .scenarios import CELLS, SIDES, SPACES, TOURS, arena
 
 GOOD, BAD, GREY = "#1f5fa8", "#b3261e", "#6b6b6b"
@@ -260,6 +261,42 @@ def subset_summary(rows, path, share=0.5):
     fig.savefig(path, dpi=150)
 
 
+def breaks_compared(rows, path, n=6):
+    """Experiment 12: first plans of the standard and the new model in the same mazes, the first ones of the test set."""
+    fig, axes = plt.subplots(4, n, figsize=(14.1, 10.8))
+    fig.subplots_adjust(left=0.025, right=0.995, top=0.97, bottom=0.04, wspace=0.06, hspace=0.14)
+    of = {(r["side"], r["i"], r["model"]): r for r in rows if r["share"] == 0.5 and not r["walk"]}
+    seeds = [i for pair in zip(held_out(60)[:n // 2], held_out(60)[30:]) for i in pair]
+    for j, (side, model) in enumerate((s, m) for s in (7, 10) for m in ("standard", "both")):
+        for ax, i in zip(axes[j], seeds):
+            r = of[side, i, model]
+            draw_world(ax, world(side, i, 0.5, None), plan=r["plan"][0])
+            text = "legal" if r["legal"][0] else "broken"
+            ax.set_title(f"{text}, {r['worth'][0]:.0%} of best value", fontsize=9, color=GOOD if r["legal"][0] else BAD)
+        axes[j, 0].set_ylabel(f"{side}x{side}, {'standard' if model == 'standard' else 'new'}", fontsize=10)
+    fig.legend(handles=legend_handles(), ncols=3, loc="lower center", fontsize=10, frameon=False)
+    fig.savefig(path, dpi=130)
+
+
+def breaks_summary(rows, path):
+    """Experiment 12: broken first plans, and value collected before the break, against the length of the plan."""
+    fig, axes = plt.subplots(1, 2, figsize=(11, 4.2), layout="constrained")
+    rows = [r for r in rows if not r["walk"] and r["side"] <= 10]
+    for ax, key, title in zip(axes, ("broken", "worth"), ("First plan is broken", "Value before the break / best possible")):
+        for model, color, name in (("standard", BAD, "standard"), ("both", GOOD, "new")):
+            for side, style, marker in zip(MAIN_SIDES, (":", "--", "-"), "osD"):
+                groups = [[r for r in rows if (r["model"], r["side"], r["share"]) == (model, side, s)] for s in SHARES]
+                m, low, high = np.array([interval([np.mean(r[key]) for r in g if not np.isnan(r[key]).any()]) for g in groups]).T
+                ax.errorbar([np.mean([r["T"] for r in g]) for g in groups], m, yerr=[m - low, high - m], color=color, ls=style,
+                            marker=marker, label=f"{name}, {side}x{side}")
+        ax.set(xlabel="steps in the plan", ylim=(-0.02, 1.03), title=title)
+        ax.spines[["top", "right"]].set_visible(False)
+        ax.grid(axis="y", color="#e6e6e6", lw=0.7)
+    axes[0].set_ylabel("fraction (mean over mazes, 95% interval)")
+    fig.legend(*axes[0].get_legend_handles_labels(), loc="outside lower center", ncols=2, frameon=False, fontsize=9)
+    fig.savefig(path, dpi=150)
+
+
 def choice(rows, path):
     """Order of the goals in a long plan, and the goal chosen by a short one, against the value gap."""
     def fractions(groups, key, target, among):
@@ -314,3 +351,8 @@ if __name__ == "__main__":
     subsets = [judge(r) for r in load("exp11_subsets")]
     subset_plans(subsets, out / "subset_plans.png")
     subset_summary(subsets, out / "subset_summary.png")
+    breaks = [judge(r) for r in load("exp12_breaks")]
+    for r in breaks:
+        r["broken"] = [not x for x in r["legal"]]
+    breaks_compared(breaks, out / "breaks_compared.png")
+    breaks_summary(breaks, out / "breaks_summary.png")

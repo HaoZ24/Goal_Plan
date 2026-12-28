@@ -13,6 +13,10 @@ and then integrates and normalises within the slot, against a constant null opti
     z <- (1 - 1/tau) z + (dz + noise) / tau
     z <- clip(z - log(sum_i e^z[k,i] + e^null), -100, 0)
 
+With `split_messages` every slot keeps two more states, zF and zB: like z, but without the backward and the forward
+message respectively. Forward messages are then read from exp(zF) and backward ones from exp(zB). Otherwise both
+are read from r, which already contains what the receiver has just sent, so neighbouring slots echo each other.
+
 Goal layer, one unit per place, with the same integration and normalisation and the input
     dzG_i = ext_i + feedback_i,   ext_i = drive_gain * value_i at desired goals, 0 elsewhere
     feedback_i = 0 ("none") | sum_k wPG_i r[k,i] ("linear") | log(sum_k wPG_i r[k,i] + 1e-3) ("log")
@@ -43,6 +47,7 @@ class Config:
     fwd_self: Optional[float] = 0.0     # forward weight from a place to itself; None = same as a legal move
     # goal -> plan attention
     goal_layer: bool = True             # False = reference model with a clamped reward input instead
+    split_messages: bool = False        # keep forward and backward messages apart, see the top of the file
     attention_form: str = "B"           # one of the forms in `attention_share`
     attention_beta: float = 15.0        # sharpness of the competition between slots
     attention_eps: float = 1e-2         # floor of the share (forms D, E, Ep, E2)
@@ -72,6 +77,7 @@ PRESETS = {
     "Ep5": Config(attention_form="Ep", attention_beta=5.0),        # share also weighted by the goal rate
     "A": Config(attention_form="A", attention_beta=1.0),           # plain share, no sharpening
     "P5": Config(attention_form="P", attention_beta=5.0),          # power-law share
+    "M3": Config(attention_form="M", attention_beta=3.0, split_messages=True, inhibition=0.02),  # compete by messages
     "sep15": Config(attention_form="A", attention_beta=1.0, drive_gain=5.0, fwd_self=None, inhibition=None,
                     plan_feedback="linear", goal_init="dynamic"),  # plain share with live feedback
     "elife": Config(goal_layer=False, null_plan=None, fwd_self=None, inhibition=None, iters=400),  # reference attractor
@@ -89,13 +95,19 @@ def safe_log(r):
     return np.log(np.maximum(R_MIN, r))
 
 
-def attention_share(z, zG, form, beta, eps):
+def attention_share(z, zG, form, beta, eps, message=None):
     """log a[k,i]: how much of place i belongs to slot k, normalised over slots.
 
     z: (B, K, N) plan log-rates; zG: (B, N) goal log-rates. Before normalising, a is
       A : rP                 B : exp(beta rP)              P  : rP^beta             D : rP^beta + eps
       E : (rP rG)^beta + eps^beta      Ep : rP^beta rG + eps^beta      E2 : (rP rG + eps)^beta
+      M : exp(message)^beta, where message (B, K, N) is the input that a slot gets from its neighbours (slot 0:
+          from the clamp). A slot then wins a place because the slots before and after it can connect there, and
+          not because it is already active there, so a claim that cannot be connected is given up.
     """
+    if form == "M":                                           # normalised over places: an end slot has one neighbour
+        x = beta * (message - logsumexp(message, -1))
+        return x - logsumexp(x, axis=-2)
     g, log_eps = zG[:, None, :], np.log(eps)                  # g: (B, 1, N), the same for every slot
     if form == "A":
         x = z
@@ -164,6 +176,7 @@ class GoalPlanModel:
             self.Wf[:, :, np.arange(N), np.arange(N)] = c.fwd_self
         self.z = np.full((B, K, N), -np.log(N))               # every slot uniform over places
         self.zG = np.full((B, N), -np.log(N))                 # goal layer uniform over places
+        self.zF, self.zB = self.z, self.z                     # used with split_messages only
         self.r, self.rG = np.exp(self.z), np.exp(self.zG)
         self.loc = np.full(B, self.world.start)
         self.n_moves = 0                                      # real actions taken so far
@@ -191,17 +204,26 @@ class GoalPlanModel:
     def _plan_step(self, inp, shift):
         """One iteration of the plan layer; see the equations at the top of the file."""
         c, r = self.cfg, self.r
+        rF, rB = (np.exp(self.zF), np.exp(self.zB)) if c.split_messages else (r, r)
         fwd, bwd = np.zeros(r.shape), np.zeros(r.shape)       # an end slot lacks one neighbour: 0, not log 0
-        fwd[:, 1:] = safe_log((self.Wf @ r[:, :-1, :, None])[..., 0])            # slot k-1 -> slot k
-        bwd[:, :-1] = safe_log((self.Wb @ r[:, 1:, :, None])[..., 0])            # slot k+1 -> slot k
-        dz = inp + fwd + bwd
-        if shift:                                             # after a move, slot k takes over slot k+1
-            dz[:, :-1] += safe_log(r[:, 1:])
-        noise = c.rec_noise * self.randn(r.shape)
+        fwd[:, 1:] = safe_log((self.Wf @ rF[:, :-1, :, None])[..., 0])           # slot k-1 -> slot k
+        bwd[:, :-1] = safe_log((self.Wb @ rB[:, 1:, :, None])[..., 0])           # slot k+1 -> slot k
+        dz = inp + c.rec_noise * self.randn(r.shape)          # all input except the messages
         if c.goal_layer:
-            share = attention_share(self.z, self.zG, c.attention_form, c.attention_beta, c.attention_eps)
+            share = attention_share(self.z, self.zG, c.attention_form, c.attention_beta, c.attention_eps,
+                                    inp + fwd + bwd)
             dz = dz + share + (self.log_wGP + self.zG)[:, None, :]               # log(a * wGP * rG)
-        self.z = self._integrate(self.z, dz + noise, c.null_plan)
+
+        def update(z, messages):
+            """New value of z, zF or zB, given its messages; after a move, slot k also takes over slot k + 1."""
+            total = dz + messages
+            if shift:
+                total[:, :-1] += safe_log(np.exp(z[:, 1:]))
+            return self._integrate(z, total, c.null_plan)
+
+        if c.split_messages:
+            self.zF, self.zB = update(self.zF, fwd), update(self.zB, bwd)
+        self.z = update(self.z, fwd + bwd)
         self.r = np.exp(self.z)
 
     def _goal_step(self):

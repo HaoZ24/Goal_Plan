@@ -1,7 +1,7 @@
 """Self-contained checks of the model, a few seconds in total. Run: python -m tests.test_core"""
 import numpy as np
 
-from gpcore import dataset, Config, GoalPlanModel, readouts as ro, sim
+from gpcore import PRESETS, dataset, Config, GoalPlanModel, readouts as ro, sim
 from gpcore.world import (Goal, World, all_distances, bench_suite, distances, layout_of, open_arena,
                           rooms_and_corridors, route_geometry, scenario, simple_tour, spread, subset_costs, tour_costs)
 
@@ -32,6 +32,17 @@ def test_weights():
     m = GoalPlanModel(WORLD, Config())                                        # lowered by 0.25 / 16 +- a quarter of it
     illegal = m.Wf[:, :, m.A == 0]
     assert illegal.min() >= -0.01954 and illegal.max() <= -0.01171
+
+
+def test_split_messages():
+    """Without noise, the forward state is exact filtering: a slot is only where it can be by then."""
+    cfg = PRESETS["M3"].with_(rec_noise=0.0, inhibition=0.0, iters=3000)
+    m = GoalPlanModel(WORLD, cfg, batch=1)
+    m.relax()
+    D = distances(WORLD.adjacency(), WORLD.start)
+    for k in range(WORLD.K):
+        assert np.exp(m.zF[0, k, D > k]).sum() < 1e-6
+    assert ro.route_planned(m.r, WORLD.adjacency(), WORLD.start, WORLD.desired_places).all()
 
 
 def test_goal_state_carries_over():

@@ -70,7 +70,7 @@ python -m experiments.exp2_value_order 40   # does value decide the order of goa
 python -m experiments.exp3_feedback 40      # what does plan -> goal feedback add?
 ```
 
-Experiments 4 to 11 ask whether those answers depend on the environment. `scenarios.py` samples mazes with a
+Experiments 4 to 12 ask whether those answers depend on the environment. `scenarios.py` samples mazes with a
 controlled size, openness, route length, number and layout of goals, and number of spare slots; every goal can
 be reached and, unless a cell says otherwise, goals lie on a fork. One parameter set is used throughout.
 
@@ -85,6 +85,7 @@ python -m experiments.exp5_value_scenarios 30 winding      # 5 and 6 take "windi
 python -m experiments.exp9_message_floor        # does size break a plan, or a constant in the weights? (1 hour)
 python -m experiments.exp10_inhibition          # by how much should the weights be lowered?
 python -m experiments.exp11_subsets             # scattered rewards, too few slots: which subset is planned?
+python -m experiments.exp12_breaks              # why long plans break, and a competition that prevents it (1 hour)
 python -m experiments.figures                   # figures from the saved rows (needs matplotlib)
 ```
 
@@ -93,6 +94,12 @@ experiment 9 found that this alone breaks plans in mazes of 10x10 and larger: a 
 activity is lost, and at the start each of N places holds only 1/N. Since experiment 10 the default is
 `Config(inhibition=0.25)`, i.e. 0.25 / N. `inhibition=None` gives the original amount; the presets `elife` and `sep15`
 and experiments 4 to 9 keep it, so that their results can be reproduced.
+
+On scattered rewards most long plans of the standard model break: slots claim rewards within about 100 iterations, before
+messages have told them how far apart these are, and an active slot then keeps its claim. In `PRESETS["M3"]` slots compete
+by the messages from their neighbours instead of by their own activity, and forward and backward messages are kept in
+separate states. Broken plans drop from 0.93 to 0.08 on 10x10 with more value collected, but on the two-goal task of
+10x10 mazes the second goal is dropped more often (experiment 12). It is an option, not the default.
 
 A sweep that is interrupted resumes from `results/<name>.jsonl`; delete that file after changing the model.
 
