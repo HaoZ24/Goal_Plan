@@ -7,11 +7,12 @@ Run: python -m experiments.exp8_dataset [mazes per size, 200 = all]
 from .common import mean_sem, n_arenas, run_jobs
 import numpy as np
 
-from gpcore.dataset import BANDS, N_MAZES, SIDES
+from gpcore.dataset import BANDS, N_MAZES
 
 from .exp4_scenarios import drivers, failures, job
 from .exp7_winding import GEOMETRY, narrowness, with_geometry
 
+SIDES = (7, 10, 13, 16)
 MODELS = ("B15", "self", "A", "clamped", "weak", "short shift")
 
 

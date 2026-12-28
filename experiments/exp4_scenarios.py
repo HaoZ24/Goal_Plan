@@ -25,14 +25,18 @@ CONDITIONS = {
 }
 
 
-LOW_FLOOR = ", low floor"                                    # suffix of a condition, see `config_of`
+LOW_FLOOR, BY_SIZE = ", low floor", ", c / N, c = "          # suffixes of a condition, see `config_of`
 
 
 def config_of(condition):
-    """The parameters of a condition. With the suffix LOW_FLOOR the weights are lowered by 0.005, not 0.02.
+    """The parameters of a condition. With the suffix LOW_FLOOR the weights are lowered by 0.005, not 0.02;
+    with BY_SIZE + "0.25" by 0.25 / N.
 
     A lowered weight w - f makes a message log(sum_j A r - f sum_j r) vanish below f times the activity of the
     slot: f is a floor. It acts as a fixed inhibition, so it weighs more in a maze with more places."""
+    if BY_SIZE in condition:
+        name, c = condition.split(BY_SIZE)
+        return CONDITIONS[name].with_(inhibition=float(c))
     name = condition.removesuffix(LOW_FLOOR)
     return CONDITIONS[name] if name == condition else CONDITIONS[name].with_(adj_noise=0.0)
 

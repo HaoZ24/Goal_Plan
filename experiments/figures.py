@@ -1,4 +1,4 @@
-"""Figures of experiments 4 to 9, from the saved rows (needs matplotlib; run the experiments first).
+"""Figures of experiments 4 to 11, from the saved rows (needs matplotlib; run the experiments first).
 
 Example arenas are never picked by hand: always the first ones of a cell, whatever happened in them.
 Run: python -m experiments.figures [output folder]
@@ -14,12 +14,14 @@ import matplotlib.pyplot as plt
 import numpy as np
 
 from gpcore import Config, readouts as ro, sim
-from gpcore.dataset import BANDS, SIDES as MAZE_SIDES
+from gpcore.dataset import BANDS
 from gpcore.draw import draw_world, legend_handles
 from gpcore.world import all_distances, route_geometry, tour_costs
 
 from .exp4_scenarios import LOW_FLOOR
 from .exp5_value_scenarios import GAPS, outcome
+from .exp8_dataset import SIDES as MAZE_SIDES
+from .exp11_subsets import RULES, SHARES, SIDES as MAIN_SIDES, judge, world
 from .scenarios import CELLS, SIDES, SPACES, TOURS, arena
 
 GOOD, BAD, GREY = "#1f5fa8", "#b3261e", "#6b6b6b"
@@ -211,6 +213,53 @@ def message_floor(standard, low, path):
     fig.savefig(path, dpi=150)
 
 
+def subset_plans(rows, path, share=0.5, seeds=(0, 1, 2, 100, 101, 102)):
+    """Experiment 11: first plans in the first mazes of each size. The best subset is the one with the highest value."""
+    fig, axes = plt.subplots(len(MAIN_SIDES), len(seeds), figsize=(14.1, 8.1))
+    fig.subplots_adjust(left=0.025, right=0.995, top=0.965, bottom=0.05, wspace=0.06, hspace=0.14)
+    of = {(r["side"], r["i"]): r for r in rows if r["condition"] == RULES["0.25 / N"] and r["share"] == share and r["value"] is None and not r["walk"]}
+    for line, side in zip(axes, MAIN_SIDES):
+        for ax, i in zip(line, seeds):
+            r = of[side, i]
+            draw_world(ax, world(side, i, share, None), plan=r["plan"][0])
+            text = f"legal, {r['worth'][0]:.0%} of best value" if r["legal"][0] else f"broken after {r['taken'][0]} of {r['listed'][0]}"
+            ax.set_title(f"{text} (best: {r['n_best']})", fontsize=9, color=GOOD if r["legal"][0] else BAD)
+        line[0].set_ylabel(f"{side}x{side}", fontsize=10)
+    fig.legend(handles=legend_handles(), ncols=3, loc="lower center", fontsize=10, frameon=False)
+    fig.savefig(path, dpi=130)
+
+
+def subset_summary(rows, path, share=0.5):
+    """Experiment 11. Left: is the first plan legal, by plan length? Right: value of legal plans against policies."""
+    fig, (left, right) = plt.subplots(1, 2, figsize=(12, 4.4), layout="constrained")
+    rows = [r for r in rows if r["value"] is None and not r["walk"]]
+    for (rule, condition), color, marker in zip(RULES.items(), (GOOD, BAD, GREY), "osD"):
+        for side, style in zip(MAIN_SIDES, (":", "--", "-")):
+            groups = [[r for r in rows if (r["condition"], r["side"], r["share"]) == (condition, side, s)] for s in SHARES]
+            m, low, high = np.array([interval([np.mean(r["legal"]) for r in g]) for g in groups]).T
+            left.errorbar([np.mean([r["T"] for r in g]) for g in groups], m, yerr=[m - low, high - m], color=color, marker=marker, ls=style,
+                          label=f"{side}x{side}, lowered by {rule}")
+    left.set(xlabel="steps in the plan (a third, half, two thirds of the full tour)", ylabel="first plan is a legal path", ylim=(-0.02, 1.03),
+             title="Does the plan hold together?")
+    left.legend(frameon=False, fontsize=8, loc="upper right")
+    names = {"worth": "model", "p_nearest": "nearest first", "p_dearest": "most valuable first", "p_random": "random order"}
+    for j, (key, color, marker) in enumerate(zip(names, (GOOD, "#d98a00", "#7a4fa3", GREY), "os^x")):
+        for x, side in enumerate(MAIN_SIDES):
+            group = [r for r in rows if (r["condition"], r["side"], r["share"]) == (RULES["0.25 / N"], side, share) and any(r["legal"])]
+            if len(group) > 2:                               # policies on exactly the mazes with a legal plan
+                m, low, high = interval([np.mean(np.broadcast_to(r[key], 2)[r["legal"]]) for r in group])
+                right.errorbar(x + 0.12 * (j - 1.5), m, yerr=[[m - low], [high - m]], color=color, marker=marker, label=names[key] if x == 0 else None)
+    right.axhline(1, color="k", lw=0.8, ls=":")
+    right.set(xticks=range(len(MAIN_SIDES)), xticklabels=[f"{s}x{s}" for s in MAIN_SIDES], ylim=(0, 1.05), ylabel="value collected / best possible",
+              title="Legal plans: how good is the chosen subset?")
+    right.legend(frameon=False, fontsize=9, loc="lower left")
+    for ax in (left, right):
+        ax.spines[["top", "right"]].set_visible(False)
+        ax.grid(axis="y", color="#e6e6e6", lw=0.7)
+        ax.set_axisbelow(True)
+    fig.savefig(path, dpi=150)
+
+
 def choice(rows, path):
     """Order of the goals in a long plan, and the goal chosen by a short one, against the value gap."""
     def fractions(groups, key, target, among):
@@ -262,3 +311,6 @@ if __name__ == "__main__":
     choice(load("exp5_value_winding"), out / "value_and_geometry_dataset.png")
     message_floor(load("exp8_dataset"), load("exp9_dataset"), out / "message_floor.png")
     dataset_plans(load("exp9_dataset"), out / "plans_dataset_low_floor.png", condition="B15" + LOW_FLOOR)
+    subsets = [judge(r) for r in load("exp11_subsets")]
+    subset_plans(subsets, out / "subset_plans.png")
+    subset_summary(subsets, out / "subset_summary.png")

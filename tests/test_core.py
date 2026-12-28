@@ -3,7 +3,7 @@ import numpy as np
 
 from gpcore import dataset, Config, GoalPlanModel, readouts as ro, sim
 from gpcore.world import (Goal, World, all_distances, bench_suite, distances, layout_of, open_arena,
-                          rooms_and_corridors, route_geometry, scenario, simple_tour, tour_costs)
+                          rooms_and_corridors, route_geometry, scenario, simple_tour, spread, subset_costs, tour_costs)
 
 WORLD = open_arena(side=4, K=7, start=0, places=(2, 8), values=(0.6, 0.5))
 
@@ -29,6 +29,9 @@ def test_weights():
     assert illegal.min() >= -0.025 and illegal.max() <= -0.015
     assert (np.diagonal(m.Wf, axis1=-2, axis2=-1) == 0).all()
     assert (np.diagonal(m.Wb, axis1=-2, axis2=-1) > 0.9).all()
+    m = GoalPlanModel(WORLD, Config(inhibition=0.4))                          # lowered by 0.4 / 16 +- a quarter of it
+    illegal = m.Wf[:, :, m.A == 0]
+    assert illegal.min() >= -0.03125 and illegal.max() <= -0.01875
 
 
 def test_goal_state_carries_over():
@@ -126,6 +129,24 @@ def test_dataset():
             assert simple_tour(worlds[i]) == rows[i]["route"] and rows[i]["detour"] >= 1.4
             if side <= 10:                                      # larger ones take long to generate
                 assert dict(dataset.make(side, tuple(rows[i]["band"]), rows[i]["seed"]), id=rows[i]["id"]) == rows[i]
+
+
+def test_scattered():
+    """Rewards lie far apart, the plan is half the tour, and the costs of subsets match a search over orders."""
+    for side in dataset.SIDES[:3]:
+        for w, row in list(zip(dataset.load(side, "scattered"), dataset.load(side, as_rows=True)))[:20]:
+            D, places, costs = all_distances(w.adjacency()), [w.start] + w.desired_places, subset_costs(w)
+            assert min(D[p, q] for p in places for q in places if p != q) >= side / 2
+            assert costs[frozenset(w.desired_places)] == min(tour_costs(w).values()) == row["tour"]
+            assert w.K == round(row["tour"] / 2) + 1 and len(costs) == 2 ** len(w.goals)
+    assert spread(open_arena(3, 5, 0, (2, 6), (1, 1))) == dict(gaps=(2 + 2 + 4) / 3 / 4, box=1.0)
+
+
+def test_collect():
+    """A goal that the agent stands on loses its drive, in that trial only; the other goal keeps it."""
+    out = sim.execute(WORLD, 6, Config(rec_noise=0.0), batch=1, actions=[1, 2, 3, 7, 11, 10], collect=True)
+    near, far = out["rG"][:, 0, [2, 8]].T
+    assert near[1] > 0.1 and near[-1] < 0.01 and far[-1] > near[1]
 
 
 def test_stop_when_done():

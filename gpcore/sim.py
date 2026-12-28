@@ -23,17 +23,20 @@ def relax_schedule(worlds, cfg=None, batch=16, seed=0):
     return dict(rP=np.array(rP), rG=np.array(rG))
 
 
-def execute(world, n_steps, cfg=None, batch=16, seed=0, actions=None, stop_when_done=False):
+def execute(world, n_steps, cfg=None, batch=16, seed=0, actions=None, stop_when_done=False, collect=False):
     """Relax, then `n_steps` times: take a real step and relax again, with a constant goal input.
 
     `actions` gives the place to go to at each step; by default the agent follows its own plan.
     `stop_when_done` ends the walk (fewer than n_steps) once every trial has visited all desired goals.
+    `collect`: a goal is used up when the agent stands on it, i.e. its drive is switched off in that trial.
     Also returns locs (n_steps + 1, B), the place at each relaxation."""
     m = GoalPlanModel(world, cfg, batch, seed)
     rP, rG, locs = [], [], []
     for t in range(n_steps + 1):
         if t > 0:                                             # the first relaxation is at the start
             m.move(None if actions is None else actions[t - 1])
+        if collect and t > 0:                                 # a trial has its own drive: ext becomes (B, N)
+            m.ext = np.where(np.arange(m.N) == m.loc[:, None], 0.0, m.ext)
         m.relax()
         rP.append(m.r)
         rG.append(m.rG)

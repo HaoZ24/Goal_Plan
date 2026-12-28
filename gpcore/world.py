@@ -305,6 +305,54 @@ def route_geometry(world):
     return dict(detour=tour_detour(world, D), turns=turns, options=options, forced=single / max(inner, 1))
 
 
+def scatter(world, n, gap, rng, tries=1000):
+    """`n` places spread over the whole maze: each is drawn at random among all places that are at least `gap`
+    steps from the start and from every place drawn before; a dead end starts again."""
+    D = all_distances(world.adjacency())
+    for _ in range(tries):
+        chosen = []
+        while len(chosen) < n:
+            free = np.nonzero((D[[world.start] + chosen] >= gap).all(0))[0]
+            if not len(free):
+                break
+            chosen.append(int(rng.choice(free)))
+        else:
+            return chosen
+    raise RuntimeError(f"no {n} places at least {gap} steps apart in {world.name}")
+
+
+def subset_costs(world, D=None):
+    """{goals as a frozenset of places: fewest steps from the start through all of them}, for every subset.
+
+    Places may repeat. A walk of T steps can collect exactly the subsets that cost at most T."""
+    D = all_distances(world.adjacency()) if D is None else D
+    goals = world.desired_places
+    last = {(frozenset([g]), g): D[world.start, g] for g in goals}             # (subset, its last goal) -> steps
+    costs = {frozenset(): 0}
+    while last:                                                                # subsets of 1, 2, ... goals
+        longer = {}
+        for (subset, here), steps in last.items():
+            costs[subset] = min(costs.get(subset, np.inf), int(steps))
+            for g in goals:
+                if g not in subset:
+                    key = (subset | {g}, g)
+                    longer[key] = min(longer.get(key, np.inf), steps + D[here, g])
+        last = longer
+    return costs
+
+
+def spread(world, places=None, D=None):
+    """How far `places` (default: start and goals) reach over the maze. Two shares, 1 = the whole maze:
+
+    gaps: mean number of steps between two of them / largest distance in the maze
+    box:  area of the smallest upright rectangle around them / area of the maze"""
+    D = all_distances(world.adjacency()) if D is None else D
+    places = list(places) if places is not None else [world.start] + world.desired_places
+    row, col = np.divmod(np.unique(places), world.side)
+    pairs = D[np.ix_(places, places)][np.triu_indices(len(places), 1)]
+    return dict(gaps=pairs.mean() / D.max(), box=(np.ptp(row) + 1) * (np.ptp(col) + 1) / world.N)
+
+
 def simple_tour(world, budget=200_000):
     """Steps of the shortest path from the start through all goals that never repeats a place.
 

@@ -10,11 +10,11 @@ from .common import mean_sem, run_jobs
 import numpy as np
 
 from gpcore import Config, GoalPlanModel, readouts as ro
-from gpcore.dataset import SIDES, load
+from gpcore.dataset import load
 
 from .exp4_scenarios import LOW_FLOOR, drivers, failures, job
 from .exp7_winding import GEOMETRY, OLD, narrowness, with_geometry
-from .exp8_dataset import band_of, pick
+from .exp8_dataset import SIDES, band_of, pick
 from .scenarios import CELLS, SPACE_CELLS
 
 # mean lowering of the weights, width of their uniform noise, noise of the input, scaled with 49 / N?

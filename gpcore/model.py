@@ -36,6 +36,7 @@ class Config:
     iters: int = 1200                   # iterations per relaxation
     rec_noise: float = 0.1              # s.d. of the noise added to every input
     adj_noise: float = 0.01             # width of the uniform noise on the slot-to-slot weights
+    inhibition: Optional[float] = None  # c: lower all weights by about c / N; None = by about 0.02, for any N
     shift_time: float = 2.0             # the shift input lasts shift_time * tau iterations after a move
     beta: float = 9.0                   # inverse temperature of the location clamp (and reward input)
     null_plan: Optional[float] = -2.0   # logit of the "no place" option of a slot; None = no such option
@@ -151,8 +152,12 @@ class GoalPlanModel:
     def reset(self):
         """Draw new weights and return to the uniform state at the start place."""
         c, B, K, N = self.cfg, self.B, self.K, self.N
-        # all weights are lowered a little (by 0.015 to 0.025), so an illegal move ends up below zero
-        noise = (self.rng.random((2, B, K - 1, N, N)) - 2.0) * c.adj_noise - 5e-3
+        # every weight is lowered a little, so that an illegal move ends up below zero
+        u = self.rng.random((2, B, K - 1, N, N))
+        if c.inhibition is None:
+            noise = (u - 2.0) * c.adj_noise - 5e-3            # by 0.015 to 0.025
+        else:                                                 # by c / N, plus or minus a quarter of it. A uniform
+            noise = (0.5 * u - 1.25) * c.inhibition / N       # slot sends 1 / N per open neighbour: c < 1 keeps that
         self.Wf = self.A + noise[0]                           # Wf[b,k][i,j]: slot k at j -> slot k+1 at i
         self.Wb = self.A.T + noise[1]                         # Wb[b,k][i,j]: slot k+1 at j -> slot k at i
         if c.fwd_self is not None:                            # 0: sitting still earns no forward support

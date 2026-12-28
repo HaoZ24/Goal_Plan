@@ -43,12 +43,14 @@ fig.savefig("plan.png", dpi=300)
 
 ## Mazes
 
-`data/` holds a fixed set of 200 mazes for each size, 7x7, 10x10, 13x13 and 16x16, one maze per line. Use it for
+`data/` holds a fixed set of 200 mazes for each size, 5x5, 7x7 and 10x10 (13x13 and 16x16 are kept in
+reserve), one maze per line. Use it for
 new experiments, so that results are comparable.
 
 ```python
 from gpcore.dataset import load
-worlds = load(10)                                               # 200 worlds with start, goals and K
+worlds = load(10)                                               # 200 worlds with start, two goals and K
+worlds = load(10, "scattered")                                  # the same mazes with rewards all over the maze
 rows = load(10, as_rows=True)                                   # the same with generator settings and geometry
 ```
 
@@ -68,7 +70,7 @@ python -m experiments.exp2_value_order 40   # does value decide the order of goa
 python -m experiments.exp3_feedback 40      # what does plan -> goal feedback add?
 ```
 
-Experiments 4 to 9 ask whether those answers depend on the environment. `scenarios.py` samples mazes with a
+Experiments 4 to 11 ask whether those answers depend on the environment. `scenarios.py` samples mazes with a
 controlled size, openness, route length, number and layout of goals, and number of spare slots; every goal can
 be reached and, unless a cell says otherwise, goals lie on a fork. One parameter set is used throughout.
 
@@ -81,6 +83,8 @@ python -m experiments.exp7_winding 40           # when space dictates the route:
 python -m experiments.exp8_dataset              # plan and walk on the whole dataset, by maze size
 python -m experiments.exp5_value_scenarios 30 winding      # 5 and 6 take "winding" to run on the dataset
 python -m experiments.exp9_message_floor        # does size break a plan, or a constant in the weights? (1 hour)
+python -m experiments.exp10_inhibition          # by how much should the weights be lowered?
+python -m experiments.exp11_subsets             # scattered rewards, too few slots: which subset is planned?
 python -m experiments.figures                   # figures from the saved rows (needs matplotlib)
 ```
 
@@ -88,6 +92,7 @@ Experiment 9 found that the standard model fails in mazes of 10x10 and larger ma
 weight is lowered by about 0.02 (`adj_noise` and a constant, both inherited from the original attractor). A message
 from less than 2% of a slot's activity is then lost, and at the start each of N places holds only 1/N. With
 `Config(adj_noise=0.0)`, which lowers the weights by 0.005, maze size hardly matters and route length does.
+Experiment 10 compares this with `Config(inhibition=0.25)`, which lowers them by 0.25 / N and works at least as well.
 The default is unchanged.
 
 A sweep that is interrupted resumes from `results/<name>.jsonl`; delete that file after changing the model.
