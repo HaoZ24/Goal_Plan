@@ -95,19 +95,25 @@ def safe_log(r):
     return np.log(np.maximum(R_MIN, r))
 
 
-def attention_share(z, zG, form, beta, eps, message=None):
+def attention_share(z, zG, form, beta, eps, fwd=None, bwd=None):
     """log a[k,i]: how much of place i belongs to slot k, normalised over slots.
 
     z: (B, K, N) plan log-rates; zG: (B, N) goal log-rates. Before normalising, a is
       A : rP                 B : exp(beta rP)              P  : rP^beta             D : rP^beta + eps
       E : (rP rG)^beta + eps^beta      Ep : rP^beta rG + eps^beta      E2 : (rP rG + eps)^beta
-      M : exp(message)^beta, where message (B, K, N) is the input that a slot gets from its neighbours (slot 0:
-          from the clamp). A slot then wins a place because the slots before and after it can connect there, and
-          not because it is already active there, so a claim that cannot be connected is given up.
+      M : exp(message)^beta, where message = fwd + bwd (each (B, K, N)) is the input that a slot gets from its
+          neighbours (slot 0: from the clamp). A slot then wins a place because the slots before and after it can
+          connect there, and not because it is already active there; a claim that cannot be connected is given up.
+      MF, MB : as M, with the forward or the backward message alone.
+      MFB : the shares of MF and MB multiplied. If the two directions favour different slots at a place, the
+          shares there add up to less than 1, and the goal drives the plan less.
     """
-    if form == "M":                                           # normalised over places: an end slot has one neighbour
-        x = beta * (message - logsumexp(message, -1))
-        return x - logsumexp(x, axis=-2)
+    if form in ("M", "MF", "MB", "MFB"):
+        log_a = 0.0
+        for message in {"M": (fwd + bwd,), "MF": (fwd,), "MB": (bwd,), "MFB": (fwd, bwd)}[form]:
+            x = beta * (message - logsumexp(message, -1))     # normalised over places: an end slot has one neighbour
+            log_a = log_a + x - logsumexp(x, axis=-2)
+        return log_a
     g, log_eps = zG[:, None, :], np.log(eps)                  # g: (B, 1, N), the same for every slot
     if form == "A":
         x = z
@@ -211,7 +217,7 @@ class GoalPlanModel:
         dz = inp + c.rec_noise * self.randn(r.shape)          # all input except the messages
         if c.goal_layer:
             share = attention_share(self.z, self.zG, c.attention_form, c.attention_beta, c.attention_eps,
-                                    inp + fwd + bwd)
+                                    inp + fwd, bwd + inp * (c.attention_form != "M"))    # M: count the clamp once
             dz = dz + share + (self.log_wGP + self.zG)[:, None, :]               # log(a * wGP * rG)
 
         def update(z, messages):

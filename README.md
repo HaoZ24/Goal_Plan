@@ -70,7 +70,7 @@ python -m experiments.exp2_value_order 40   # does value decide the order of goa
 python -m experiments.exp3_feedback 40      # what does plan -> goal feedback add?
 ```
 
-Experiments 4 to 12 ask whether those answers depend on the environment. `scenarios.py` samples mazes with a
+Experiments 4 to 13 ask whether those answers depend on the environment. `scenarios.py` samples mazes with a
 controlled size, openness, route length, number and layout of goals, and number of spare slots; every goal can
 be reached and, unless a cell says otherwise, goals lie on a fork. One parameter set is used throughout.
 
@@ -86,6 +86,7 @@ python -m experiments.exp9_message_floor        # does size break a plan, or a c
 python -m experiments.exp10_inhibition          # by how much should the weights be lowered?
 python -m experiments.exp11_subsets             # scattered rewards, too few slots: which subset is planned?
 python -m experiments.exp12_breaks              # why long plans break, and a competition that prevents it (1 hour)
+python -m experiments.exp13_directions          # compete by forward and backward messages together or apart? (40 min)
 python -m experiments.figures                   # figures from the saved rows (needs matplotlib)
 ```
 

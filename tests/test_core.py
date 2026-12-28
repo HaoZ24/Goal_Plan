@@ -2,6 +2,7 @@
 import numpy as np
 
 from gpcore import PRESETS, dataset, Config, GoalPlanModel, readouts as ro, sim
+from gpcore.model import attention_share
 from gpcore.world import (Goal, World, all_distances, bench_suite, distances, layout_of, open_arena,
                           rooms_and_corridors, route_geometry, scenario, simple_tour, spread, subset_costs, tour_costs)
 
@@ -43,6 +44,14 @@ def test_split_messages():
     for k in range(WORLD.K):
         assert np.exp(m.zF[0, k, D > k]).sum() < 1e-6
     assert ro.route_planned(m.r, WORLD.adjacency(), WORLD.start, WORLD.desired_places).all()
+
+
+def test_message_shares():
+    """At every place the shares of the slots add up to 1; with one competition per direction, to at most 1."""
+    fwd, bwd = np.random.default_rng(0).normal(size=(2, 3, WORLD.K, WORLD.N))
+    for form in ("M", "MF", "MB", "MFB"):
+        total = np.exp(attention_share(None, None, form, 3.0, 0.01, fwd, bwd)).sum(1)
+        assert (total < 1).all() if form == "MFB" else np.allclose(total, 1)
 
 
 def test_goal_state_carries_over():
