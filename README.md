@@ -55,7 +55,8 @@ out = sim.execute(world, n_steps=2 * world.K, cfg=PRESETS["messages"])     # PRE
   places. The slot whose neighbours can best connect to the goal gets it. Forward and backward messages are kept in
   separate states, which removes the direct echo between neighbouring slots, but not the indirect one through `a`.
 
-`"messages"` breaks far fewer long plans; its costs are listed under Experiments.
+`"messages"` breaks far fewer long plans; its costs are listed under Experiments. `GoalPlanModel.messages()` and `.share()` return
+the messages and the shares of the current state.
 
 ## Mazes
 
@@ -86,7 +87,7 @@ python -m experiments.exp2_value_order 40   # does value decide the order of goa
 python -m experiments.exp3_feedback 40      # what does plan -> goal feedback add?
 ```
 
-Experiments 4 to 13 ask whether those answers depend on the environment. `scenarios.py` samples mazes with a
+Experiments 4 to 14 ask whether those answers depend on the environment. `scenarios.py` samples mazes with a
 controlled size, openness, route length, number and layout of goals, and number of spare slots; every goal can
 be reached and, unless a cell says otherwise, goals lie on a fork. One parameter set is used throughout.
 
@@ -103,6 +104,8 @@ python -m experiments.exp10_inhibition          # by how much should the weights
 python -m experiments.exp11_subsets             # scattered rewards, too few slots: which subset is planned?
 python -m experiments.exp12_breaks              # why long plans break, and a competition that prevents it (1 hour)
 python -m experiments.exp13_directions          # compete by forward and backward messages together or apart? (40 min)
+python -m experiments.exp14_mechanism           # inside both mechanisms: who holds a reward, and what happens to wrong claims
+python -m experiments.mechanism_figures         # its figures (needs matplotlib)
 python -m experiments.figures                   # figures from the saved rows (needs matplotlib)
 ```
 

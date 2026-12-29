@@ -200,15 +200,20 @@ class GoalPlanModel:
         self.fresh = True                                     # no relaxation has run since the reset
 
     # ---------------------------------------------------------------- dynamics
+    def constant_input(self):
+        """Input (B, K, N) that does not change during a relaxation: the current place, clamped on slot 0."""
+        clamp = np.zeros((self.B, self.N))
+        clamp[np.arange(self.B), self.loc] = 20.0 * self.cfg.beta                # strong enough to fix slot 0
+        inp = np.zeros((self.B, self.K, self.N))
+        inp[:, 0] = clamp - logsumexp(clamp, -1)
+        if not self.cfg.goal_layer:
+            inp[:, 1:] = self.reward_input                    # reference model: reward on future slots
+        return inp
+
     def relax(self, iters=None):
         """Run one relaxation at the current place, starting from the current state."""
         c = self.cfg
-        clamp = np.zeros((self.B, self.N))
-        clamp[np.arange(self.B), self.loc] = 20.0 * c.beta    # strong enough to fix slot 0
-        inp = np.zeros((self.B, self.K, self.N))              # input that stays constant while relaxing
-        inp[:, 0] = clamp - logsumexp(clamp, -1)
-        if not c.goal_layer:
-            inp[:, 1:] = self.reward_input                    # reference model: reward on future slots
+        inp = self.constant_input()
         n_shift = int(c.tau * c.shift_time) if self.n_moves else 0
         for it in range(c.iters if iters is None else iters):
             self._plan_step(inp, shift=it < n_shift)
@@ -218,18 +223,27 @@ class GoalPlanModel:
                 self._goal_step()
             self.fresh = False
 
-    def _plan_step(self, inp, shift):
-        """One iteration of the plan layer; see the equations at the top of the file."""
-        c, r = self.cfg, self.r
-        rF, rB = (np.exp(self.zF), np.exp(self.zB)) if c.split_messages else (r, r)
+    def messages(self):
+        """The forward and backward messages (log F, log B), each (B, K, N), that the current state sends."""
+        r = self.r
+        rF, rB = (np.exp(self.zF), np.exp(self.zB)) if self.cfg.split_messages else (r, r)
         fwd, bwd = np.zeros(r.shape), np.zeros(r.shape)       # an end slot lacks one neighbour: 0, not log 0
         fwd[:, 1:] = safe_log((self.Wf @ rF[:, :-1, :, None])[..., 0])           # slot k-1 -> slot k
         bwd[:, :-1] = safe_log((self.Wb @ rB[:, 1:, :, None])[..., 0])           # slot k+1 -> slot k
-        dz = inp + c.rec_noise * self.randn(r.shape)          # all input except the messages
+        return fwd, bwd
+
+    def share(self, inp, fwd, bwd):
+        """log a[k,i] in the current state; `inp` is the constant input, the clamp of slot 0."""
+        c = self.cfg
+        return attention_share(self.z, self.zG, c.attention_form, c.attention_beta, c.attention_eps,
+                               inp + fwd, bwd + inp * (c.attention_form != "M"))         # M: count the clamp once
+
+    def _plan_step(self, inp, shift):
+        """One iteration of the plan layer; see the equations at the top of the file."""
+        c, (fwd, bwd) = self.cfg, self.messages()
+        dz = inp + c.rec_noise * self.randn(self.r.shape)     # all input except the messages
         if c.goal_layer:
-            share = attention_share(self.z, self.zG, c.attention_form, c.attention_beta, c.attention_eps,
-                                    inp + fwd, bwd + inp * (c.attention_form != "M"))    # M: count the clamp once
-            dz = dz + share + (self.log_wGP + self.zG)[:, None, :]               # log(a * wGP * rG)
+            dz = dz + self.share(inp, fwd, bwd) + (self.log_wGP + self.zG)[:, None, :]    # log(a * wGP * rG)
 
         def update(z, messages):
             """New value of z, zF or zB, given its messages; after a move, slot k also takes over slot k + 1."""
