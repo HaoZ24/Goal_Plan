@@ -13,9 +13,19 @@ and then integrates and normalises within the slot, against a constant null opti
     z <- (1 - 1/tau) z + (dz + noise) / tau
     z <- clip(z - log(sum_i e^z[k,i] + e^null), -100, 0)
 
-With `split_messages` every slot keeps two more states, zF and zB: like z, but without the backward and the forward
-message respectively. Forward messages are then read from exp(zF) and backward ones from exp(zB). Otherwise both
-are read from r, which already contains what the receiver has just sent, so neighbouring slots echo each other.
+How a goal reaches the plan: the share a[k,i] says how much of the drive of goal i goes to slot k. There are two
+mechanisms, chosen by a preset. F[k,i] and B[k,i] are the forward and backward message above, before the log.
+    PRESETS["activity"]  (the default)   a[k,i] = softmax_k( 15 r[k,i] )
+        The slot that is most active at a goal gets it. The drive raises r and r raises the share, so an early
+        claim supports itself, even if the slots around it cannot connect to it.
+    PRESETS["messages"]  (also "M3")     a[k,i] = softmax_k( 3 log m[k,i] ),   m[k,i] = F[k,i] B[k,i] / sum_j F[k,j] B[k,j]
+        The slot whose neighbours can best connect to a goal gets it. The slot's own drive is not part of m. Slot 0
+        uses the clamp as F, the last slot has B = 1. This needs `split_messages`, and weights lowered by 0.02 / N.
+
+With `split_messages` every slot keeps two more states, zF and zB: like z, with the same goal drive, but without the
+backward and the forward message respectively. F is then read from exp(zF) and B from exp(zB). Otherwise both are read
+from r, which contains what the receiver has just sent, so neighbouring slots echo each other. This removes only the
+direct echo: zF and zB still contain the share a, which depends on both messages, so an indirect path remains.
 
 Goal layer, one unit per place, with the same integration and normalisation and the input
     dzG_i = ext_i + feedback_i,   ext_i = drive_gain * value_i at desired goals, 0 elsewhere
@@ -45,7 +55,7 @@ class Config:
     beta: float = 9.0                   # inverse temperature of the location clamp (and reward input)
     null_plan: Optional[float] = -2.0   # logit of the "no place" option of a slot; None = no such option
     fwd_self: Optional[float] = 0.0     # forward weight from a place to itself; None = same as a legal move
-    # goal -> plan attention
+    # goal -> plan attention; PRESETS["activity"] and PRESETS["messages"] set these together
     goal_layer: bool = True             # False = reference model with a clamped reward input instead
     split_messages: bool = False        # keep forward and backward messages apart, see the top of the file
     attention_form: str = "B"           # one of the forms in `attention_share`
@@ -73,15 +83,16 @@ class Config:
 
 
 PRESETS = {
-    "B15": Config(),                                               # the standard point
+    "activity": Config(),                                          # slots compete by their own activity: the default
+    "messages": Config(attention_form="M", attention_beta=3.0, split_messages=True, inhibition=0.02),  # by their neighbours' messages
     "Ep5": Config(attention_form="Ep", attention_beta=5.0),        # share also weighted by the goal rate
     "A": Config(attention_form="A", attention_beta=1.0),           # plain share, no sharpening
     "P5": Config(attention_form="P", attention_beta=5.0),          # power-law share
-    "M3": Config(attention_form="M", attention_beta=3.0, split_messages=True, inhibition=0.02),  # compete by messages
     "sep15": Config(attention_form="A", attention_beta=1.0, drive_gain=5.0, fwd_self=None, inhibition=None,
                     plan_feedback="linear", goal_init="dynamic"),  # plain share with live feedback
     "elife": Config(goal_layer=False, null_plan=None, fwd_self=None, inhibition=None, iters=400),  # reference attractor
 }
+PRESETS |= {"B15": PRESETS["activity"], "M3": PRESETS["messages"]}  # the names used in the experiments
 
 
 def logsumexp(x, axis):

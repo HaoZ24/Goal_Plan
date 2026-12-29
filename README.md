@@ -3,7 +3,7 @@
 A hand-wired planning network in which goals are not clamped inputs but a dynamical layer coupled to
 the plan. The plan layer is a spacetime attractor (Jensen et al., eLife): `K` slots, one per future
 step, each a softmax over places. The goal layer has one unit per place and recruits plan slots
-through attention: slots compete for each goal. Nothing is trained. Only numpy is needed, on a CPU (and matplotlib for figures).
+through attention: slots compete for each goal, by one of two mechanisms (below). Nothing is trained. Only numpy is needed, on a CPU (and matplotlib for figures).
 
 ```
 gpcore/model.py      the model; every model change is made in this one file
@@ -40,6 +40,22 @@ fig, ax = plt.subplots(figsize=(3, 3))
 draw_world(ax, world, plan=out["rP"][0][0])                     # rates (K, N) of trial 0, or a list of places
 fig.savefig("plan.png", dpi=300)
 ```
+
+## Two ways to connect goals to the plan
+
+Each goal drives the plan slots, and the slots compete for a share of that drive. What they compete by is a choice:
+
+```python
+from gpcore import PRESETS
+out = sim.execute(world, n_steps=2 * world.K, cfg=PRESETS["messages"])     # PRESETS["activity"] is the default
+```
+
+- `"activity"`: `a[k,i] = softmax_k(15 r[k,i])`. The slot most active at a goal gets it. An early claim supports itself.
+- `"messages"`: `a[k,i] = softmax_k(3 log m[k,i])`, where `m` is the forward times the backward message, normalised over
+  places. The slot whose neighbours can best connect to the goal gets it. Forward and backward messages are kept in
+  separate states, which removes the direct echo between neighbouring slots, but not the indirect one through `a`.
+
+`"messages"` breaks far fewer long plans; its costs are listed under Experiments.
 
 ## Mazes
 
@@ -97,10 +113,11 @@ activity is lost, and at the start each of N places holds only 1/N. Since experi
 and experiments 4 to 9 keep it, so that their results can be reproduced.
 
 On scattered rewards most long plans of the standard model break: slots claim rewards within about 100 iterations, before
-messages have told them how far apart these are, and an active slot then keeps its claim. In `PRESETS["M3"]` slots compete
+messages have told them how far apart these are, and an active slot then keeps its claim. In `PRESETS["messages"]` slots compete
 by the messages from their neighbours instead of by their own activity, and forward and backward messages are kept in
 separate states. Broken plans drop from 0.93 to 0.08 on 10x10 with more value collected, but on the two-goal task of
-10x10 mazes the second goal is dropped more often (experiment 12). It is an option, not the default.
+10x10 mazes the second goal is dropped more often, and very short plans on 5x5 get slightly worse (experiment 12). It is
+an option, not the default. Experiments 12 and 13 call it M3.
 
 A sweep that is interrupted resumes from `results/<name>.jsonl`; delete that file after changing the model.
 

@@ -36,8 +36,8 @@ def test_weights():
 
 
 def test_split_messages():
-    """Without noise, the forward state is exact filtering: a slot is only where it can be by then."""
-    cfg = PRESETS["M3"].with_(rec_noise=0.0, inhibition=0.0, iters=3000)
+    """Without noise, the forward state keeps to distances: a slot is only where the agent can be by then."""
+    cfg = PRESETS["messages"].with_(rec_noise=0.0, inhibition=0.0, iters=3000)
     m = GoalPlanModel(WORLD, cfg, batch=1)
     m.relax()
     D = distances(WORLD.adjacency(), WORLD.start)
