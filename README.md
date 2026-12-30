@@ -87,7 +87,7 @@ python -m experiments.exp2_value_order 40   # does value decide the order of goa
 python -m experiments.exp3_feedback 40      # what does plan -> goal feedback add?
 ```
 
-Experiments 4 to 16 ask whether those answers depend on the environment. `scenarios.py` samples mazes with a
+Experiments 4 to 17 ask whether those answers depend on the environment. `scenarios.py` samples mazes with a
 controlled size, openness, route length, number and layout of goals, and number of spare slots; every goal can
 be reached and, unless a cell says otherwise, goals lie on a fork. One parameter set is used throughout.
 
@@ -107,6 +107,7 @@ python -m experiments.exp13_directions          # compete by forward and backwar
 python -m experiments.exp14_mechanism           # inside both mechanisms: who holds a reward, and what happens to wrong claims
 python -m experiments.exp15_attention           # variants of the attention step: query, key, similarity, normalisation (45 min)
 python -m experiments.exp16_phase               # which attention parameters work: a formula and phase diagrams (15 min)
+python -m experiments.exp17_choice              # does settled attention prefer good plans, or keep what formed? (3 min)
 python -m experiments.mechanism_figures         # its figures (needs matplotlib)
 python -m experiments.figures                   # figures from the saved rows (needs matplotlib)
 ```

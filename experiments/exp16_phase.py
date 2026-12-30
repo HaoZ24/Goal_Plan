@@ -16,6 +16,7 @@ So V / (beta c) is how much worse, in nats, a slot may fit and still stay a cand
 fixed before that run: the best beta c / V is 0.5 again, for both.
 Result: it is, up to the coarse grid. The value 0.5 itself is measured, not derived, and drifts a little with V (3 to 12).
 The preset "messages" (beta 3, c 1, V about 6) already sits there, so this explains its numbers and does not improve them.
+Limit (exp17): outside V = 3 to 12 the right ratio alone does not give good plans; V has a range of its own.
 Set by hand here: the form of the attention step; V is the mean over goals (values 0.4 to 0.8, mean 0.6).
 Run: python -m experiments.exp16_phase      (about 15 minutes; the figure needs matplotlib)
 """
