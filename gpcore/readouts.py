@@ -39,6 +39,17 @@ def self_avoiding_chain(rP, A, start, places):
     return legal & distinct & all_claimed(rP, places)
 
 
+def route_planned(rP, A, start, places):
+    """Is the plan a legal path from `start` until it has passed through all `places`?
+
+    Milder than `self_avoiding_chain`: repeats are allowed, and slots after the last goal do not count."""
+    p = path(rP)
+    broken = np.cumsum(A[p[:, :-1], p[:, 1:]] == 0, axis=-1)           # illegal steps up to slot k + 1
+    last = np.max([goal_slot(rP, q) for q in places], axis=0)          # slot in which the last goal is reached
+    legal = broken[np.arange(len(p)), np.maximum(last, 1) - 1] == 0
+    return legal & (p[:, 0] == start) & all_claimed(rP, places)
+
+
 def dwell(rP):
     """Longest run of consecutive slots at the same place (1 = the plan always moves)."""
     p = path(rP)
@@ -47,6 +58,14 @@ def dwell(rP):
         run = np.where(p[:, k] == p[:, k - 1], run + 1, 1)             # extend the run or restart it
         best = np.maximum(best, run)
     return best
+
+
+def shift_consistency(rP):
+    """Does the plan move like a conveyor belt? rP is (T, B, K, N), one plan per real step.
+
+    Fraction of slots k whose place at time t is the place slot k + 1 had at t - 1 (last slot left out)."""
+    p = path(rP)
+    return (p[1:, :, :-1] == p[:-1, :, 1:]).mean((0, 2))
 
 
 # -------------------------------------------------------------------- the goal layer
